@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NeuralAttend — AI Attendance System</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"/>
+<script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<style>
+  /* ── Reset & Root ─────────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #050810;
+    --surface:  #0c1120;
+    --glass:    rgba(255,255,255,0.04);
+    --border:   rgba(255,255,255,0.08);
+    --accent:   #00e5ff;
+    --accent2:  #7c3aed;
+    --accent3:  #10b981;
+    --danger:   #ef4444;
+    --warn:     #f59e0b;
+    --text:     #e8eaf6;
+    --muted:    #6b7280;
+    --glow:     rgba(0,229,255,0.18);
+    --font-h:   'Syne', sans-serif;
+    --font-b:   'DM Sans', sans-serif;
+    --r:        16px;
+    --r-sm:     10px;
+    --trans:    all .25s cubic-bezier(.4,0,.2,1);
+  }
+
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: var(--font-b);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+    line-height: 1.6;
+  }
+
+  /* ── Animated background ──────────────────────────────────────── */
+  .bg-fx {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    overflow: hidden;
+  }
+  .bg-orb {
+    position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.18;
+    animation: drift 18s ease-in-out infinite alternate;
+  }
+  .bg-orb:nth-child(1){ width:500px; height:500px; background:#00e5ff; top:-120px; left:-100px; animation-delay:0s; }
+  .bg-orb:nth-child(2){ width:400px; height:400px; background:#7c3aed; bottom:-80px; right:-80px; animation-delay:-6s; }
+  .bg-orb:nth-child(3){ width:300px; height:300px; background:#10b981; top:40%; left:55%; animation-delay:-12s; }
+  @keyframes drift { from{transform:translate(0,0) scale(1)} to{transform:translate(30px,20px) scale(1.08)} }
+
+  /* ── Grid noise texture ───────────────────────────────────────── */
+  .bg-fx::after {
+    content:''; position:absolute; inset:0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.015) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  /* ── Layout ───────────────────────────────────────────────────── */
+  #app { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 24px 20px 60px; }
+
+  /* ── Header ───────────────────────────────────────────────────── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 32px;
+    background: var(--glass);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    margin-bottom: 28px;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon {
+    width: 42px; height: 42px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 12px;
+    display: grid; place-items: center;
+    font-size: 20px;
+    box-shadow: 0 0 24px var(--glow);
+  }
+  .logo-text { font-family: var(--font-h); font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-text span { color: var(--accent); }
+  .logo-sub { font-size: 11px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; margin-top: -4px; }
+
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .ai-badge {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--border);
+    background: var(--glass);
+    font-size: 12px; font-weight: 500; color: var(--muted);
+  }
+  .ai-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+    transition: var(--trans);
+    position: relative;
+  }
+  .ai-dot.active { background: var(--accent3); box-shadow: 0 0 8px var(--accent3); }
+  .ai-dot.active::after {
+    content:''; position:absolute; inset:-3px;
+    border-radius:50%; border:2px solid var(--accent3);
+    animation: pulse-ring 1.5s ease-out infinite;
+  }
+  @keyframes pulse-ring { to { transform:scale(2); opacity:0; } }
+
+  /* ── Notice banner ────────────────────────────────────────────── */
+  .notice {
+    background: linear-gradient(135deg, rgba(245,158,11,.12), rgba(245,158,11,.04));
+    border: 1px solid rgba(245,158,11,.25);
+    border-radius: var(--r-sm);
+    padding: 14px 20px;
+    font-size: 13px; color: var(--warn);
+    margin-bottom: 24px;
+    display: flex; align-items: center; gap: 10px;
+  }
+
+  /* ── Stats row ────────────────────────────────────────────────── */
+  .stats-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+    margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    padding: 24px 22px;
+    backdrop-filter: blur(12px);
+    transition: var(--trans);
+    position: relative; overflow: hidden;
+  }
+  .stat-card:hover { border-color: rgba(255,255,255,.16); transform: translateY(-2px); }
+  .stat-card::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:2px;
+    background: var(--accent-line, var(--accent));
+    opacity: 0.7;
+  }
+  .stat-card:nth-child(2){--accent-line: var(--accent2);}
+  .stat-card:nth-child(3){--accent-line: var(--accent3);}
+  .stat-card:nth-child(4){--accent-line: var(--warn);}
+  .stat-label { font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 10px; }
+  .stat-value { font-family: var(--font-h); font-size: 36px; font-weight: 800; line-height: 1; }
+  .stat-icon { position: absolute; right: 18px; top: 18px; font-size: 22px; opacity: .3; }
+
+  /* ── Main grid ────────────────────────────────────────────────── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 20px;
+  }
+
+  /* ── Cards ────────────────────────────────────────────────────── */
+  .card {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    padding: 24px;
+    backdrop-filter: blur(12px);
+  }
+  .card-title {
+    font-family: var(--font-h); font-size: 16px; font-weight: 700;
+    margin-bottom: 18px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .card-title .icon { font-size: 18px; }
+
+  /* ── Camera ───────────────────────────────────────────────────── */
+  .camera-wrap {
+    position: relative;
+    border-radius: var(--r-sm);
+    overflow: hidden;
+    background: #000;
+    aspect-ratio: 16/9;
+    min-height: 320px;
+  }
+  #video {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: block;
+    transform: scaleX(-1);
+  }
+  #overlay {
+    position: absolute; inset: 0;
+    pointer-events: none;
+  }
+  .cam-placeholder {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; color: var(--muted); font-size: 14px;
+    background: #000;
+  }
+  .cam-placeholder .cam-icon { font-size: 48px; opacity: .3; }
+
+  .scan-line {
+    position: absolute; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: scan 2.5s linear infinite;
+    display: none;
+  }
+  .scanning .scan-line { display: block; }
+  @keyframes scan { from{top:0} to{top:100%} }
+
+  /* Recognition label box */
+  .face-box-label {
+    position: absolute;
+    background: rgba(0,229,255,.85);
+    color: #000;
+    font-size: 11px; font-weight: 700;
+    padding: 3px 8px; border-radius: 4px;
+    letter-spacing: .5px;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  /* ── Buttons ──────────────────────────────────────────────────── */
+  .btn-row { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .btn {
+    padding: 10px 20px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--glass);
+    color: var(--text);
+    font-family: var(--font-b); font-size: 13px; font-weight: 500;
+    cursor: pointer;
+    transition: var(--trans);
+    display: flex; align-items: center; gap: 7px;
+    white-space: nowrap;
+  }
+  .btn:hover { background: rgba(255,255,255,.08); transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn:disabled { opacity:.4; cursor:not-allowed; transform:none; }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #0099bb);
+    border-color: transparent; color: #000; font-weight: 700;
+    box-shadow: 0 0 20px rgba(0,229,255,.3);
+  }
+  .btn-primary:hover { box-shadow: 0 0 30px rgba(0,229,255,.5); background: linear-gradient(135deg, #33ecff, #00bcd4); }
+  .btn-danger { background: linear-gradient(135deg, var(--danger), #c0392b); border-color: transparent; color: #fff; font-weight: 600; }
+  .btn-success { background: linear-gradient(135deg, var(--accent3), #059669); border-color: transparent; color: #fff; font-weight: 600; }
+  .btn-sm { padding: 7px 14px; font-size: 12px; }
+
+  /* ── Right panel ──────────────────────────────────────────────── */
+  .right-panel { display: flex; flex-direction: column; gap: 18px; }
+
+  /* ── Enroll form ──────────────────────────────────────────────── */
+  .form-group { margin-bottom: 14px; }
+  .form-group label { display: block; font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+  .form-group input, .form-group select {
+    width: 100%;
+    background: rgba(255,255,255,.04);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-family: var(--font-b); font-size: 14px;
+    transition: var(--trans);
+    outline: none;
+  }
+  .form-group input:focus, .form-group select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,229,255,.1); }
+  .form-group select option { background: #1a1f2e; }
+
+  /* ── Progress ─────────────────────────────────────────────────── */
+  .capture-progress { margin: 12px 0; }
+  .progress-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .progress-bar { height: 6px; background: rgba(255,255,255,.08); border-radius: 10px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 10px; transition: width .3s ease; }
+
+  /* ── Attendance log ───────────────────────────────────────────── */
+  .log-section { grid-column: 1 / -1; }
+  .log-table-wrap { overflow-x: auto; border-radius: var(--r-sm); max-height: 340px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    background: rgba(255,255,255,.05);
+    color: var(--muted);
+    font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+    padding: 12px 16px; text-align: left;
+    position: sticky; top: 0; z-index: 2;
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  td { padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,.04); }
+  tr:hover td { background: rgba(255,255,255,.03); }
+  .badge {
+    display: inline-block; padding: 3px 10px; border-radius: 100px;
+    font-size: 11px; font-weight: 600;
+    background: rgba(16,185,129,.15); color: var(--accent3);
+    border: 1px solid rgba(16,185,129,.3);
+  }
+  .badge.absent { background: rgba(239,68,68,.12); color: var(--danger); border-color: rgba(239,68,68,.25); }
+
+  /* ── Enrolled users ───────────────────────────────────────────── */
+  .user-list { display: flex; flex-direction: column; gap: 8px; max-height: 250px; overflow-y: auto; }
+  .user-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid var(--border);
+    transition: var(--trans);
+  }
+  .user-item:hover { border-color: rgba(255,255,255,.12); }
+  .user-info { display: flex; flex-direction: column; }
+  .user-name { font-size: 14px; font-weight: 500; }
+  .user-meta { font-size: 11px; color: var(--muted); }
+
+  /* ── Toast ────────────────────────────────────────────────────── */
+  #toast-container { position: fixed; top: 24px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
+  .toast {
+    padding: 14px 20px;
+    border-radius: 12px;
+    font-size: 13px; font-weight: 500;
+    backdrop-filter: blur(20px);
+    border: 1px solid;
+    max-width: 320px;
+    box-shadow: 0 8px 32px rgba(0,0,0,.4);
+    animation: toastIn .3s ease forwards;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .toast.info  { background: rgba(0,229,255,.12); border-color: rgba(0,229,255,.25); color: var(--accent); }
+  .toast.success { background: rgba(16,185,129,.12); border-color: rgba(16,185,129,.25); color: var(--accent3); }
+  .toast.error { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.25); color: var(--danger); }
+  .toast.warn  { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.25); color: var(--warn); }
+  @keyframes toastIn { from{opacity:0; transform:translateX(40px)} to{opacity:1; transform:translateX(0)} }
+  @keyframes toastOut { to{opacity:0; transform:translateX(40px)} }
+
+  /* ── Model loading overlay ────────────────────────────────────── */
+  #model-overlay {
+    position: fixed; inset: 0; z-index: 500;
+    background: rgba(5,8,16,.92);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 20px; backdrop-filter: blur(10px);
+  }
+  .model-loader-icon { font-size: 48px; animation: spin 2s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .model-loader-title { font-family: var(--font-h); font-size: 22px; font-weight: 800; }
+  .model-loader-sub { color: var(--muted); font-size: 14px; max-width: 360px; text-align: center; }
+  .model-step-list { display: flex; flex-direction: column; gap: 8px; }
+  .model-step { font-size: 13px; display: flex; align-items: center; gap: 10px; color: var(--muted); }
+  .model-step.done { color: var(--accent3); }
+  .model-step.active { color: var(--accent); }
+
+  /* ── Diagnostics ──────────────────────────────────────────────── */
+  .diag-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .diag-item {
+    padding: 10px 14px; border-radius: 8px;
+    background: rgba(255,255,255,.03);
+    border: 1px solid var(--border);
+    font-size: 12px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .diag-label { color: var(--muted); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
+  .diag-val { font-weight: 600; }
+  .diag-val.ok { color: var(--accent3); }
+  .diag-val.fail { color: var(--danger); }
+  .diag-val.warn { color: var(--warn); }
+
+  /* ── Recognition confidence ───────────────────────────────────── */
+  .recog-status {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,.03);
+    font-size: 13px;
+    margin-top: 12px;
+    min-height: 44px;
+  }
+  .recog-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; transition: background .3s; }
+  .recog-dot.found { background: var(--accent3); box-shadow: 0 0 6px var(--accent3); }
+  .recog-dot.unknown { background: var(--danger); }
+
+  /* ── Scrollbar ────────────────────────────────────────────────── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 10px; }
+
+  /* ── Responsive ───────────────────────────────────────────────── */
+  @media (max-width: 900px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .right-panel { flex-direction: row; flex-wrap: wrap; }
+    .right-panel > * { flex: 1 1 300px; }
+    .stats-row { grid-template-columns: repeat(2, 1fr); }
+    .log-section { grid-column: 1; }
+    header { flex-direction: column; gap: 14px; text-align: center; }
+  }
+  @media (max-width: 520px) {
+    .stats-row { grid-template-columns: 1fr 1fr; }
+    #app { padding: 14px 12px; }
+    .stat-value { font-size: 28px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- BG FX -->
+<div class="bg-fx">
+  <div class="bg-orb"></div>
+  <div class="bg-orb"></div>
+  <div class="bg-orb"></div>
+</div>
+
+<!-- MODEL LOADING OVERLAY -->
+<div id="model-overlay">
+  <div class="model-loader-icon">🧠</div>
+  <div class="model-loader-title">Loading AI Models</div>
+  <div class="model-loader-sub">Initializing face recognition neural networks. This may take a moment on first load.</div>
+  <div class="model-step-list">
+    <div class="model-step" id="step-db">⏳ &nbsp;Connecting to IndexedDB</div>
+    <div class="model-step" id="step-tiny">⏳ &nbsp;TinyFaceDetector</div>
+    <div class="model-step" id="step-landmark">⏳ &nbsp;FaceLandmark68Net</div>
+    <div class="model-step" id="step-recog">⏳ &nbsp;FaceRecognitionNet</div>
+  </div>
+  <div class="model-loader-sub" id="model-err" style="color:var(--danger);display:none;"></div>
+</div>
+
+<!-- TOAST CONTAINER -->
+<div id="toast-container"></div>
+
+<!-- MAIN APP -->
+<div id="app">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">⚡</div>
+      <div>
+        <div class="logo-text">Neural<span>Attend</span></div>
+        <div class="logo-sub">AI Attendance System</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="ai-badge">
+        <div class="ai-dot" id="ai-status-dot"></div>
+        <span id="ai-status-text">AI Offline</span>
+      </div>
+      <button class="btn btn-sm" onclick="runDiagnostics()">🔬 Diagnostics</button>
+      <button class="btn btn-sm btn-danger" onclick="resetDatabase()">🗑 Reset DB</button>
+    </div>
+  </header>
+
+  <!-- Notice -->
+  <div class="notice">
+    ⚠️ <strong>Important:</strong> Run this file using <strong>VS Code Live Server</strong> or
+    <code>localhost</code> — camera and AI models do <strong>not</strong> work on <code>file://</code> URLs.
+    Use Chrome or Edge for best compatibility.
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-label">Enrolled Users</div>
+      <div class="stat-value" id="stat-users">0</div>
+      <div class="stat-icon">👤</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Today's Attendance</div>
+      <div class="stat-value" id="stat-today">0</div>
+      <div class="stat-icon">📅</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Logs</div>
+      <div class="stat-value" id="stat-logs">0</div>
+      <div class="stat-icon">📊</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Recognition Rate</div>
+      <div class="stat-value" id="stat-rate">—</div>
+      <div class="stat-icon">🎯</div>
+    </div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="main-grid">
+
+    <!-- Camera column -->
+    <div>
+      <div class="card">
+        <div class="card-title"><span class="icon">📷</span> Live Camera Feed</div>
+        <div class="camera-wrap scanning" id="cam-wrap">
+          <div class="cam-placeholder" id="cam-placeholder">
+            <div class="cam-icon">📹</div>
+            <div>Press <strong>Start Camera</strong> to begin</div>
+          </div>
+          <video id="video" autoplay muted playsinline></video>
+          <canvas id="overlay"></canvas>
+          <div class="scan-line"></div>
+        </div>
+
+        <div class="recog-status" id="recog-status">
+          <div class="recog-dot" id="recog-dot"></div>
+          <span id="recog-text">Recognition idle — start camera to begin</span>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btn-start" onclick="startCamera()">▶ Start Camera</button>
+          <button class="btn btn-danger" id="btn-stop" onclick="stopCamera()" disabled>⏹ Stop Camera</button>
+          <button class="btn" onclick="exportCSV()">⬇ Export CSV</button>
+        </div>
+      </div>
+
+      <!-- Diagnostics card (hidden until run) -->
+      <div class="card" id="diag-card" style="margin-top:18px; display:none;">
+        <div class="card-title"><span class="icon">🔬</span> System Diagnostics</div>
+        <div class="diag-grid" id="diag-grid"></div>
+      </div>
+
+      <!-- Attendance log -->
+      <div class="card log-section" style="margin-top:18px;">
+        <div class="card-title" style="justify-content:space-between;">
+          <span><span class="icon">📋</span> Attendance Log</span>
+          <button class="btn btn-sm" onclick="exportCSV()">⬇ CSV</button>
+        </div>
+        <div class="log-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Name</th>
+                <th>Roll No</th>
+                <th>Department</th>
+                <th>Date</th>
+                <th>Time</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="log-tbody">
+              <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:30px;">No attendance records yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right panel -->
+    <div class="right-panel">
+
+      <!-- Enroll card -->
+      <div class="card" style="flex:1;">
+        <div class="card-title"><span class="icon">➕</span> Enroll New User</div>
+
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="enroll-name" placeholder="e.g. Rahul Sharma"/>
+        </div>
+        <div class="form-group">
+          <label>Roll Number</label>
+          <input type="text" id="enroll-roll" placeholder="e.g. CS2024001"/>
+        </div>
+        <div class="form-group">
+          <label>Department</label>
+          <input type="text" id="enroll-dept" placeholder="e.g. Computer Science"/>
+        </div>
+        <div class="form-group">
+          <label>Role</label>
+          <select id="enroll-role">
+            <option value="Student">Student</option>
+            <option value="Faculty">Faculty</option>
+            <option value="Staff">Staff</option>
+            <option value="Admin">Admin</option>
+          </select>
+        </div>
+
+        <div class="capture-progress" id="capture-progress" style="display:none;">
+          <div class="progress-label">
+            <span>Capturing face samples</span>
+            <span id="capture-count">0 / 10</span>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+        </div>
+
+        <div class="btn-row" style="margin-top:0;">
+          <button class="btn btn-success" id="btn-enroll" onclick="startEnrollment()">📸 Capture & Enroll</button>
+        </div>
+      </div>
+
+      <!-- Enrolled users card -->
+      <div class="card" style="flex:1;">
+        <div class="card-title"><span class="icon">👥</span> Enrolled Users</div>
+        <div class="user-list" id="user-list">
+          <div style="color:var(--muted);font-size:13px;text-align:center;padding:20px;">No users enrolled yet.</div>
+        </div>
+      </div>
+
+    </div>
+  </div><!-- /main-grid -->
+</div><!-- /app -->
+
+<script>
+// ══════════════════════════════════════════════════════════
+//  NeuralAttend — AI Attendance System
+//  Single-file implementation: IndexedDB + face-api.js
+// ══════════════════════════════════════════════════════════
+
+/* ── Configuration ──────────────────────────────────────── */
+const CFG = {
+  MODEL_URL: 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model',
+  MATCH_THRESHOLD: 0.5,      // lower = stricter match
+  SAMPLES_NEEDED: 10,         // face samples per enrollment
+  DETECT_INTERVAL: 800,       // ms between recognition ticks
+  DB_NAME: 'NeuralAttendDB',
+  DB_VERSION: 2,
+};
+
+/* ── Global state ───────────────────────────────────────── */
+let db = null;
+let stream = null;
+let detectLoop = null;
+let labeledDescriptors = [];
+let enrolling = false;
+let enrollSamples = [];
+let enrollTarget = null;
+let recognitionCount = { found: 0, total: 0 };
+let modelsLoaded = false;
+
+/* ── DOM refs ───────────────────────────────────────────── */
+const $video   = document.getElementById('video');
+const $overlay = document.getElementById('overlay');
+const $ctx     = $overlay.getContext('2d');
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 1: DATABASE (IndexedDB)
+══════════════════════════════════════════════════════════ */
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(CFG.DB_NAME, CFG.DB_VERSION);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('users'))
+        d.createObjectStore('users', { keyPath: 'id', autoIncrement: true });
+      if (!d.objectStoreNames.contains('attendance')) {
+        const as = d.createObjectStore('attendance', { keyPath: 'id', autoIncrement: true });
+        as.createIndex('dateRoll', ['date','roll'], { unique: false });
+      }
+    };
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror   = e => reject(e.target.error);
+  });
+}
+
+function dbGet(store, query) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = query === undefined ? tx.objectStore(store).getAll() : tx.objectStore(store).get(query);
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror   = e => reject(e.target.error);
+  });
+}
+
+function dbPut(store, data) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    const req = tx.objectStore(store).add(data);
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror   = e => reject(e.target.error);
+  });
+}
+
+function dbDelete(store, id) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    const req = tx.objectStore(store).delete(id);
+    req.onsuccess = () => resolve();
+    req.onerror   = e => reject(e.target.error);
+  });
+}
+
+/* Check if attendance already logged today for a roll */
+async function alreadyMarkedToday(roll) {
+  const today = todayStr();
+  const all = await dbGet('attendance');
+  return all.some(r => r.roll === roll && r.date === today);
+}
+
+function todayStr() {
+  return new Date().toLocaleDateString('en-IN', { year:'numeric', month:'2-digit', day:'2-digit' });
+}
+function timeStr() {
+  return new Date().toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+}
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 2: AI MODEL LOADING
+══════════════════════════════════════════════════════════ */
+async function loadModels() {
+  const step = (id, txt, cls) => {
+    const el = document.getElementById(id);
+    el.className = 'model-step ' + cls;
+    el.innerHTML = (cls === 'done' ? '✅' : cls === 'active' ? '🔄' : '❌') + ' &nbsp;' + txt;
+  };
+
+  // DB
+  step('step-db','Connecting to IndexedDB','active');
+  try {
+    db = await openDB();
+    step('step-db','IndexedDB connected','done');
+  } catch(e) {
+    step('step-db','IndexedDB failed: '+e.message,'');
+    showModelError('IndexedDB is not available. Try Chrome/Edge on localhost.');
+    return;
+  }
+
+  // TinyFaceDetector
+  step('step-tiny','TinyFaceDetector','active');
+  try {
+    await faceapi.nets.tinyFaceDetector.loadFromUri(CFG.MODEL_URL);
+    step('step-tiny','TinyFaceDetector ✓','done');
+  } catch(e) {
+    console.error('TinyFaceDetector load failed', e);
+    step('step-tiny','TinyFaceDetector failed','');
+    showModelError('Could not load AI models. Ensure you are running on localhost/live-server with internet access.');
+    return;
+  }
+
+  // FaceLandmark68Net
+  step('step-landmark','FaceLandmark68Net','active');
+  try {
+    await faceapi.nets.faceLandmark68Net.loadFromUri(CFG.MODEL_URL);
+    step('step-landmark','FaceLandmark68Net ✓','done');
+  } catch(e) {
+    console.error('Landmark model failed', e);
+    step('step-landmark','FaceLandmark68Net failed','');
+    showModelError('Could not load face landmark model.');
+    return;
+  }
+
+  // FaceRecognitionNet
+  step('step-recog','FaceRecognitionNet','active');
+  try {
+    await faceapi.nets.faceRecognitionNet.loadFromUri(CFG.MODEL_URL);
+    step('step-recog','FaceRecognitionNet ✓','done');
+  } catch(e) {
+    console.error('Recognition model failed', e);
+    step('step-recog','FaceRecognitionNet failed','');
+    showModelError('Could not load face recognition model.');
+    return;
+  }
+
+  modelsLoaded = true;
+
+  // Close overlay
+  await sleep(600);
+  document.getElementById('model-overlay').style.display = 'none';
+
+  // Mark AI online
+  document.getElementById('ai-status-dot').classList.add('active');
+  document.getElementById('ai-status-text').textContent = 'AI Ready';
+
+  // Load stored data
+  await refreshUI();
+  toast('AI models loaded successfully!', 'success');
+  console.log('[NeuralAttend] All models loaded. Ready.');
+}
+
+function showModelError(msg) {
+  const el = document.getElementById('model-err');
+  el.textContent = '❌ ' + msg;
+  el.style.display = 'block';
+}
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 3: CAMERA
+══════════════════════════════════════════════════════════ */
+async function startCamera() {
+  if (!modelsLoaded) { toast('AI models still loading, please wait.', 'warn'); return; }
+
+  if (!location.protocol.startsWith('https') && !location.hostname.match(/localhost|127\.0\.0\.1/)) {
+    toast('Camera requires a secure context (HTTPS or localhost).', 'error'); return;
+  }
+
+  document.getElementById('btn-start').disabled = true;
+
+  const constraints = [
+    { video: { width:{ideal:1280}, height:{ideal:720}, facingMode:'user' } },
+    { video: { width:{ideal:640}, height:{ideal:480}, facingMode:'user' } },
+    { video: true }
+  ];
+
+  for (const c of constraints) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(c);
+      break;
+    } catch(e) {
+      if (c === constraints[constraints.length - 1]) {
+        handleCamError(e);
+        document.getElementById('btn-start').disabled = false;
+        return;
+      }
+    }
+  }
+
+  $video.srcObject = stream;
+  await $video.play();
+
+  document.getElementById('cam-placeholder').style.display = 'none';
+  document.getElementById('btn-stop').disabled = false;
+  document.getElementById('btn-start').disabled = true;
+
+  toast('Camera started', 'success');
+  startDetectionLoop();
+}
+
+function handleCamError(e) {
+  console.error('[Camera]', e);
+  let msg = 'Camera error: ' + e.message;
+  if (e.name === 'NotAllowedError') msg = 'Camera permission denied. Please allow camera access.';
+  else if (e.name === 'NotFoundError') msg = 'No webcam found on this device.';
+  else if (e.name === 'NotReadableError') msg = 'Camera is already in use by another application.';
+  toast(msg, 'error');
+}
+
+function stopCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  $video.srcObject = null;
+  clearInterval(detectLoop);
+  detectLoop = null;
+  enrolling = false;
+  enrollSamples = [];
+  $ctx.clearRect(0, 0, $overlay.width, $overlay.height);
+
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-stop').disabled = true;
+  document.getElementById('cam-placeholder').style.display = 'flex';
+  document.getElementById('capture-progress').style.display = 'none';
+  setRecogStatus('idle', 'Camera stopped');
+  toast('Camera stopped', 'info');
+}
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 4: FACE DETECTION + RECOGNITION LOOP
+══════════════════════════════════════════════════════════ */
+function startDetectionLoop() {
+  detectLoop = setInterval(detectTick, CFG.DETECT_INTERVAL);
+}
+
+async function detectTick() {
+  if (!stream || $video.paused || $video.readyState < 2) return;
+
+  // Sync canvas to video dimensions
+  $overlay.width  = $video.videoWidth  || $video.clientWidth;
+  $overlay.height = $video.videoHeight || $video.clientHeight;
+  $ctx.clearRect(0, 0, $overlay.width, $overlay.height);
+
+  const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.45 });
+
+  try {
+    const detections = await faceapi
+      .detectAllFaces($video, opts)
+      .withFaceLandmarks()
+      .withFaceDescriptors();
+
+    if (!detections.length) {
+      setRecogStatus('idle', 'No face detected');
+      return;
+    }
+
+    // Scale boxes to canvas
+    const dims = { width: $overlay.width, height: $overlay.height };
+    const resized = faceapi.resizeResults(detections, dims);
+
+    for (const det of resized) {
+      const box = det.detection.box;
+
+      // Flip X for mirrored video
+      const flippedX = dims.width - box.x - box.width;
+
+      // Draw face box
+      $ctx.save();
+      $ctx.strokeStyle = '#00e5ff';
+      $ctx.lineWidth = 2;
+      $ctx.shadowColor = '#00e5ff';
+      $ctx.shadowBlur = 8;
+      $ctx.strokeRect(flippedX, box.y, box.width, box.height);
+      $ctx.restore();
+
+      // Enrollment capture mode
+      if (enrolling) {
+        enrollSamples.push(det.descriptor);
+        const pct = Math.min(enrollSamples.length / CFG.SAMPLES_NEEDED * 100, 100);
+        document.getElementById('progress-fill').style.width = pct + '%';
+        document.getElementById('capture-count').textContent = `${Math.min(enrollSamples.length, CFG.SAMPLES_NEEDED)} / ${CFG.SAMPLES_NEEDED}`;
+
+        if (enrollSamples.length >= CFG.SAMPLES_NEEDED) {
+          enrolling = false;
+          await finalizeEnrollment();
+        }
+        drawLabel(flippedX, box.y, `Capturing... ${enrollSamples.length}/${CFG.SAMPLES_NEEDED}`, '#f59e0b');
+        continue;
+      }
+
+      // Recognition mode
+      if (!labeledDescriptors.length) {
+        drawLabel(flippedX, box.y, 'No users enrolled', '#ef4444');
+        setRecogStatus('unknown', 'No enrolled users to match against');
+        continue;
+      }
+
+      const matcher = new faceapi.FaceMatcher(labeledDescriptors, CFG.MATCH_THRESHOLD);
+      const match   = matcher.findBestMatch(det.descriptor);
+
+      recognitionCount.total++;
+      if (match.label !== 'unknown') {
+        recognitionCount.found++;
+        const conf = ((1 - match.distance) * 100).toFixed(1);
+        drawLabel(flippedX, box.y, `${match.label} (${conf}%)`, '#00e5ff');
+        setRecogStatus('found', `Recognized: ${match.label} — Confidence: ${conf}%`);
+        await markAttendance(match.label);
+      } else {
+        drawLabel(flippedX, box.y, 'Unknown Person', '#ef4444');
+        setRecogStatus('unknown', 'Unknown face detected — not enrolled');
+      }
+
+      // Update recognition rate stat
+      if (recognitionCount.total > 0) {
+        const rate = Math.round(recognitionCount.found / recognitionCount.total * 100);
+        document.getElementById('stat-rate').textContent = rate + '%';
+      }
+    }
+  } catch(e) {
+    console.error('[Detection]', e);
+  }
+}
+
+function drawLabel(x, y, text, color) {
+  const padding = 6;
+  $ctx.font = 'bold 12px "DM Sans", sans-serif';
+  const w = $ctx.measureText(text).width + padding * 2;
+  $ctx.save();
+  $ctx.fillStyle = color + 'dd';
+  $ctx.beginPath();
+  $ctx.roundRect(x, Math.max(0, y - 26), w, 22, 4);
+  $ctx.fill();
+  $ctx.fillStyle = color === '#00e5ff' ? '#000' : '#fff';
+  $ctx.fillText(text, x + padding, Math.max(0, y - 9));
+  $ctx.restore();
+}
+
+function setRecogStatus(state, text) {
+  const dot  = document.getElementById('recog-dot');
+  const span = document.getElementById('recog-text');
+  dot.className = 'recog-dot' + (state === 'found' ? ' found' : state === 'unknown' ? ' unknown' : '');
+  span.textContent = text;
+}
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 5: ENROLLMENT
+══════════════════════════════════════════════════════════ */
+async function startEnrollment() {
+  const name = document.getElementById('enroll-name').value.trim();
+  const roll = document.getElementById('enroll-roll').value.trim();
+  const dept = document.getElementById('enroll-dept').value.trim();
+  const role = document.getElementById('enroll-role').value;
+
+  if (!name || !roll || !dept) { toast('Please fill all fields before enrolling.', 'warn'); return; }
+  if (!stream)                 { toast('Start the camera first!', 'warn'); return; }
+
+  // Check duplicate roll
+  const users = await dbGet('users');
+  if (users.some(u => u.roll === roll)) { toast(`Roll number ${roll} is already enrolled.`, 'error'); return; }
+
+  enrollTarget = { name, roll, dept, role };
+  enrollSamples = [];
+  enrolling = true;
+
+  document.getElementById('capture-progress').style.display = 'block';
+  document.getElementById('progress-fill').style.width = '0%';
+  document.getElementById('capture-count').textContent = `0 / ${CFG.SAMPLES_NEEDED}`;
+  document.getElementById('btn-enroll').disabled = true;
+  toast(`Capturing face for ${name}. Look at the camera...`, 'info');
+}
+
+async function finalizeEnrollment() {
+  try {
+    // Average descriptors for better accuracy
+    const avg = averageDescriptors(enrollSamples);
+    const user = { ...enrollTarget, descriptor: Array.from(avg), enrolledAt: new Date().toISOString() };
+    await dbPut('users', user);
+    await refreshDescriptors();
+    await refreshUI();
+
+    document.getElementById('capture-progress').style.display = 'none';
+    document.getElementById('btn-enroll').disabled = false;
+    document.getElementById('enroll-name').value = '';
+    document.getElementById('enroll-roll').value = '';
+    document.getElementById('enroll-dept').value = '';
+
+    toast(`✅ ${enrollTarget.name} enrolled successfully!`, 'success');
+    enrollTarget = null;
+  } catch(e) {
+    console.error('[Enrollment]', e);
+    toast('Enrollment failed: ' + e.message, 'error');
+    document.getElementById('btn-enroll').disabled = false;
+  }
+}
+
+function averageDescriptors(samples) {
+  const len = samples[0].length;
+  const avg = new Float32Array(len);
+  for (const s of samples) for (let i = 0; i < len; i++) avg[i] += s[i];
+  for (let i = 0; i < len; i++) avg[i] /= samples.length;
+  return avg;
+}
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 6: ATTENDANCE MARKING
+══════════════════════════════════════════════════════════ */
+async function markAttendance(label) {
+  try {
+    const users = await dbGet('users');
+    const user  = users.find(u => u.name === label);
+    if (!user) return;
+
+    if (await alreadyMarkedToday(user.roll)) return; // already marked
+
+    const record = {
+      name: user.name,
+      roll: user.roll,
+      dept: user.dept,
+      date: todayStr(),
+      time: timeStr(),
+      status: 'Present',
+    };
+    await dbPut('attendance', record);
+    await refreshUI();
+    toast(`✅ Attendance marked for ${user.name}`, 'success');
+    console.log('[Attendance]', record);
+  } catch(e) {
+    console.error('[Attendance]', e);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 7: UI REFRESH
+══════════════════════════════════════════════════════════ */
+async function refreshUI() {
+  await refreshDescriptors();
+  await refreshStats();
+  await refreshUserList();
+  await refreshLog();
+}
+
+async function refreshDescriptors() {
+  try {
+    const users = await dbGet('users');
+    labeledDescriptors = users
+      .filter(u => u.descriptor && u.descriptor.length)
+      .map(u => new faceapi.LabeledFaceDescriptors(u.name, [new Float32Array(u.descriptor)]));
+  } catch(e) {
+    console.error('[Descriptors]', e);
+  }
+}
+
+async function refreshStats() {
+  const users = await dbGet('users');
+  const logs  = await dbGet('attendance');
+  const today = todayStr();
+  const todayLogs = logs.filter(l => l.date === today);
+
+  document.getElementById('stat-users').textContent = users.length;
+  document.getElementById('stat-today').textContent = todayLogs.length;
+  document.getElementById('stat-logs').textContent  = logs.length;
+}
+
+async function refreshUserList() {
+  const users = await dbGet('users');
+  const ul = document.getElementById('user-list');
+  if (!users.length) {
+    ul.innerHTML = '<div style="color:var(--muted);font-size:13px;text-align:center;padding:20px;">No users enrolled yet.</div>';
+    return;
+  }
+  ul.innerHTML = users.map(u => `
+    <div class="user-item">
+      <div class="user-info">
+        <div class="user-name">${esc(u.name)}</div>
+        <div class="user-meta">${esc(u.roll)} · ${esc(u.dept)} · ${esc(u.role)}</div>
+      </div>
+      <button class="btn btn-sm btn-danger" onclick="deleteUser(${u.id})">✕</button>
+    </div>`).join('');
+}
+
+async function refreshLog() {
+  const logs = await dbGet('attendance');
+  const tbody = document.getElementById('log-tbody');
+  if (!logs.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:30px;">No attendance records yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = logs.slice().reverse().map((r, i) => `
+    <tr>
+      <td style="color:var(--muted)">${logs.length - i}</td>
+      <td><strong>${esc(r.name)}</strong></td>
+      <td style="color:var(--muted)">${esc(r.roll)}</td>
+      <td>${esc(r.dept)}</td>
+      <td>${esc(r.date)}</td>
+      <td>${esc(r.time)}</td>
+      <td><span class="badge">${esc(r.status)}</span></td>
+    </tr>`).join('');
+}
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 8: USER MANAGEMENT
+══════════════════════════════════════════════════════════ */
+async function deleteUser(id) {
+  if (!confirm('Delete this user and their face data?')) return;
+  await dbDelete('users', id);
+  await refreshUI();
+  toast('User deleted', 'info');
+}
+
+async function resetDatabase() {
+  if (!confirm('⚠️ This will delete ALL users and attendance records. Are you sure?')) return;
+  const users = await dbGet('users');
+  const logs  = await dbGet('attendance');
+  for (const u of users) await dbDelete('users', u.id);
+  for (const l of logs)  await dbDelete('attendance', l.id);
+  labeledDescriptors = [];
+  await refreshUI();
+  toast('Database reset complete', 'warn');
+}
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 9: CSV EXPORT
+══════════════════════════════════════════════════════════ */
+async function exportCSV() {
+  const logs = await dbGet('attendance');
+  if (!logs.length) { toast('No attendance records to export.', 'warn'); return; }
+
+  const header = 'Name,Roll No,Department,Date,Time,Status\n';
+  const rows   = logs.map(r => `"${r.name}","${r.roll}","${r.dept}","${r.date}","${r.time}","${r.status}"`).join('\n');
+  const blob   = new Blob([header + rows], { type: 'text/csv' });
+  const url    = URL.createObjectURL(blob);
+  const a      = document.createElement('a');
+  a.href = url;
+  a.download = `attendance_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('CSV exported!', 'success');
+}
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 10: DIAGNOSTICS
+══════════════════════════════════════════════════════════ */
+function runDiagnostics() {
+  const card = document.getElementById('diag-card');
+  const grid = document.getElementById('diag-grid');
+  card.style.display = 'block';
+
+  const checks = [
+    { label: 'Camera API',       val: !!navigator.mediaDevices?.getUserMedia, ok: true },
+    { label: 'IndexedDB',        val: !!window.indexedDB, ok: true },
+    { label: 'Secure Context',   val: window.isSecureContext, ok: true },
+    { label: 'FaceAPI Loaded',   val: modelsLoaded, ok: true },
+    { label: 'Internet',         val: navigator.onLine, ok: true },
+    { label: 'Camera Active',    val: !!stream, ok: false },
+  ];
+
+  grid.innerHTML = checks.map(c => {
+    const cls = c.val ? 'ok' : (c.ok ? 'fail' : 'warn');
+    const icon = c.val ? '✅' : (c.ok ? '❌' : '⚠️');
+    return `<div class="diag-item">
+      <div class="diag-label">${c.label}</div>
+      <div class="diag-val ${cls}">${icon} ${c.val ? 'OK' : 'Not OK'}</div>
+    </div>`;
+  }).join('');
+
+  toast('Diagnostics complete', 'info');
+}
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 11: TOAST NOTIFICATIONS
+══════════════════════════════════════════════════════════ */
+function toast(msg, type = 'info') {
+  const icons = { info:'ℹ️', success:'✅', error:'❌', warn:'⚠️' };
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `<span>${icons[type]}</span><span>${msg}</span>`;
+  document.getElementById('toast-container').prepend(el);
+  setTimeout(() => {
+    el.style.animation = 'toastOut .3s ease forwards';
+    setTimeout(() => el.remove(), 300);
+  }, 3500);
+}
+
+/* ══════════════════════════════════════════════════════════
+   SECTION 12: UTILITIES
+══════════════════════════════════════════════════════════ */
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+/* ══════════════════════════════════════════════════════════
+   BOOTSTRAP
+══════════════════════════════════════════════════════════ */
+window.addEventListener('DOMContentLoaded', async () => {
+  console.log('[NeuralAttend] Starting up…');
+
+  // Wait for face-api.js to be defined (loaded via defer)
+  let attempts = 0;
+  while (typeof faceapi === 'undefined' && attempts < 30) {
+    await sleep(300);
+    attempts++;
+  }
+  if (typeof faceapi === 'undefined') {
+    showModelError('face-api.js failed to load. Check your internet connection and try refreshing.');
+    return;
+  }
+
+  await loadModels();
+});
+</script>
+</body>
+</html>
